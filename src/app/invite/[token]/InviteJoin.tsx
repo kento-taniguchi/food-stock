@@ -35,13 +35,14 @@ export function InviteJoin() {
   async function handleJoin() {
     setJoining(true);
     setError(null);
-    const { error } = await createClient().rpc("join_household", { p_token: token });
+    const { data, error } = await createClient().rpc("request_join", { p_token: token });
     if (error) {
-      setError(error.message || "参加できませんでした。もう一度お試しください。");
+      setError(error.message || "申請できませんでした。もう一度お試しください。");
       setJoining(false);
       return;
     }
-    router.replace("/");
+    // すでにこの家のメンバーなら一覧へ。申請したら許可待ちの画面へ
+    router.replace(data === "member" ? "/" : "/setup");
   }
 
   if (!isValidToken || view.status === "invalid") {
@@ -68,7 +69,7 @@ export function InviteJoin() {
         <p className="text-sm text-zinc-600">招待されています</p>
         <h1 className="text-2xl font-bold">{view.householdName}</h1>
         <p className="text-sm leading-6 text-zinc-600">
-          参加すると、この家の食材リストを家族と一緒に使えます。
+          参加を申請して、家を作った人が許可すると、この家の食材リストを家族と一緒に使えます。
         </p>
       </div>
 
@@ -87,7 +88,7 @@ export function InviteJoin() {
         disabled={joining}
         className="h-12 rounded-full bg-emerald-600 text-base font-medium text-white active:bg-emerald-700 disabled:opacity-50"
       >
-        {joining ? "参加しています…" : "参加する"}
+        {joining ? "申請しています…" : "参加を申請する"}
       </button>
     </div>
   );

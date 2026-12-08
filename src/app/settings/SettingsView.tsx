@@ -6,12 +6,13 @@ import { ErrorToast } from "@/components/ErrorToast";
 import { InviteLinkCopy } from "@/components/InviteLinkCopy";
 import { LogoutButton } from "@/components/LogoutButton";
 import { useRequiredHousehold } from "@/hooks/useHousehold";
+import { formatMonthDay } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 
 // データベースが返す日本語のお知らせはそのまま出し、それ以外は決まった文にする
-function toMessage(message: string | undefined) {
+function toMessage(message: string | undefined, fallback = "外せませんでした") {
   if (message && /[ぁ-んァ-ヶ一-龠]/.test(message)) return message;
-  return "外せませんでした。通信状態を確かめて、もう一度お試しください。";
+  return `${fallback}。通信状態を確かめて、もう一度お試しください。`;
 }
 
 // 設定画面：家の名前・招待リンク・メンバー一覧（作成者は外せる）・ログアウト
@@ -22,6 +23,26 @@ export function SettingsView() {
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const clearError = useCallback(() => setError(null), []);
+
+  // 参加の申請を許可する／断る（作成者だけ。データベース側でも確かめる）
+  const [answering, setAnswering] = useState<string | null>(null);
+  const answerRequest = useCallback(
+    async (userId: string, approve: boolean) => {
+      setAnswering(userId);
+      const { error } = await createClient().rpc(
+        approve ? "approve_join_request" : "reject_join_request",
+        { p_user_id: userId },
+      );
+      if (error) {
+        setError(
+          toMessage(error.message, approve ? "許可できませんでした" : "断れませんでした"),
+        );
+      }
+      await reload();
+      setAnswering(null);
+    },
+    [reload],
+  );
 
   const removeMember = useCallback(
     async (userId: string) => {
@@ -43,7 +64,7 @@ export function SettingsView() {
     return <p className="mt-24 text-center text-sm text-zinc-500">読み込み中…</p>;
   }
 
-  const { household, members, userId } = state;
+  const { household, members, requests, userId } = state;
   const isOwner = household.owner_id === userId;
 
   return (
@@ -57,6 +78,45 @@ export function SettingsView() {
 
       <ErrorToast message={error} onClose={clearError} />
 
+      {isOwner && requests.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-medium text-red-600">参加の申請（{requests.length}件）</h2>
+          <p className="text-sm leading-6 text-zinc-600">
+            知っている家族か確かめてから許可してください。許可すると、この家の食材が見られるようになります。
+          </p>
+          <ul className="flex flex-col divide-y divide-zinc-100 rounded-xl border border-red-200 bg-red-50/40">
+            {requests.map((r) => (
+              <li key={r.user_id} className="flex flex-col gap-2 px-4 py-3">
+                <p className="flex items-baseline gap-2">
+                  <span className="min-w-0 truncate font-medium">{r.display_name}</span>
+                  <span className="shrink-0 text-xs text-zinc-500">
+                    {formatMonthDay(r.created_at)} に申請
+                  </span>
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={answering !== null}
+                    onClick={() => answerRequest(r.user_id, true)}
+                    className="h-11 flex-1 rounded-full bg-emerald-600 text-sm font-bold text-white active:bg-emerald-700 disabled:opacity-60"
+                  >
+                    {answering === r.user_id ? "処理しています…" : "許可する"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={answering !== null}
+                    onClick={() => answerRequest(r.user_id, false)}
+                    className="h-11 flex-1 rounded-full border border-zinc-300 bg-white text-sm text-zinc-700 active:bg-zinc-50 disabled:opacity-60"
+                  >
+                    断る
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium text-zinc-500">家の名前</h2>
         <p className="text-lg font-medium">{household.name}</p>
@@ -65,7 +125,8 @@ export function SettingsView() {
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium text-zinc-500">家族を招待</h2>
         <p className="text-sm leading-6 text-zinc-600">
-          このリンクを家族やパートナーに送ってください。開いて Google でログインすると、この家に参加できます。
+          このリンクを家族やパートナーに送ってください。開いて Google でログインすると、参加の申請が届きます。
+          {isOwner ? "申請が届いたら、この画面で許可してください。" : "家を作った人が許可すると参加できます。"}
           メンバーを外すと、招待リンクは新しくなります。
         </p>
         <InviteLinkCopy token={household.invite_token} />

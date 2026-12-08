@@ -70,8 +70,19 @@ export function StockView() {
               買い物
               <span className="text-xs font-normal">{toBuyCount}件</span>
             </Link>
-            <Link href="/settings" className="flex h-11 items-center px-2 text-sm text-zinc-600">
+            <Link
+              href="/settings"
+              aria-label={
+                ready.requests.length > 0 ? `設定（参加の申請が${ready.requests.length}件）` : undefined
+              }
+              className="flex h-11 items-center gap-1 px-2 text-sm text-zinc-600"
+            >
               設定
+              {ready.requests.length > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs font-bold text-white">
+                  {ready.requests.length}
+                </span>
+              )}
             </Link>
           </div>
         </div>

@@ -28,6 +28,13 @@ export type Household = {
   invite_token: string;
 };
 
+// 家への参加の申請（作成者が許可するとメンバーになる）
+export type JoinRequest = {
+  user_id: string;
+  display_name: string;
+  created_at: string;
+};
+
 export type Member = {
   user_id: string;
   joined_at: string;
